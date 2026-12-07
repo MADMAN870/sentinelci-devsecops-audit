@@ -10,13 +10,16 @@ stages:
   - sign
 
 variables:
-  IMAGE_TAG: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
-  IMAGE_LATEST: "$CI_REGISTRY_IMAGE:latest"
+  # Immutable commit-SHA tag only. No mutable :latest tag is produced (G-4).
+  IMAGE_TAG: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
   TRIVY_NO_PROGRESS: "true"
   TRIVY_CACHE_DIR: ".trivycache"
-  AWS_ACCESS_KEY_ID: "AKIAZ7Q2X4J5K6L7M8N9"
-  AWS_SECRET_ACCESS_KEY: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYzExampleKey"
-  GITLAB_TOKEN: "glpat-abcdefghijklmnopqrst"
+  DOCKER_HOST: "tcp://localhost:2376"
+  DOCKER_TLS_VERIFY: "1"
+  DOCKER_CERT_PATH: "/certs/client"
+  DOCKER_DRIVER: "overlay2"
+  # Registry/AWS credentials are configured as masked, protected CI/CD
+  # variables in the GitLab project. Never commit them to this file.
 
 .runner:
   tags:
@@ -32,43 +35,43 @@ runner-check:
     - whoami
     - date
 
+# Secret scanning is a blocking gate: a committed credential must fail CI.
 gitleaks-scan:
   extends: .runner
   stage: secrets
   image:
-    name: zricethezav/gitleaks:latest
+    name: zricethezav/gitleaks:v8.30.1
     entrypoint: [""]
   script:
-    - gitleaks detect --source . --redact --report-format json --report-path gitleaks-report.json
-  allow_failure: true
+    - gitleaks detect --source . --redact --no-banner --report-format json --report-path gitleaks-report.json
   artifacts:
     when: always
     paths:
       - gitleaks-report.json
 
+# SAST is a blocking gate and scans the actual application sources.
 semgrep-scan:
   extends: .runner
   stage: sast
   image:
-    name: semgrep/semgrep:latest
+    name: semgrep/semgrep:1.188.0
     entrypoint: [""]
   script:
-    - semgrep scan --config auto --json --output semgrep-report.json app/
-  allow_failure: true
+    - semgrep scan --config auto --error --json --output semgrep-report.json target-app/
   artifacts:
     when: always
     paths:
       - semgrep-report.json
 
+# Dockerfile linting is a blocking gate now that the image is hardened.
 hadolint-scan:
   extends: .runner
   stage: lint
   image:
-    name: local/hadolint-shell:2.15.1
+    name: hadolint/hadolint:v2.15.1-debian
     entrypoint: [""]
   script:
-    - hadolint --failure-threshold warning --format json app/Dockerfile security/hadolint/Dockerfile security/syft/Dockerfile > hadolint-report.json
-  allow_failure: true
+    - hadolint --failure-threshold warning --format json target-app/Dockerfile sentinelci-devsecops-audit-dashboard/Dockerfile > hadolint-report.json
   artifacts:
     when: always
     paths:
@@ -77,9 +80,9 @@ hadolint-scan:
 build-image:
   extends: .runner
   stage: build
-  image: docker:27-cli
+  image: docker:27.5.1-cli
   script:
-    - docker build -t "$IMAGE_TAG" -t "$IMAGE_LATEST" app/
+    - docker build -t "$IMAGE_TAG" target-app/
     - docker save "$IMAGE_TAG" -o image.tar
   artifacts:
     paths:
@@ -90,7 +93,7 @@ syft-sbom:
   extends: .runner
   stage: sbom
   image:
-    name: local/syft-shell:1.56.0
+    name: anchore/syft:v1.38.0
     entrypoint: [""]
   needs: ["build-image"]
   script:
@@ -104,10 +107,10 @@ trivy-fs:
   extends: .runner
   stage: vuln
   image:
-    name: aquasec/trivy:latest
+    name: aquasec/trivy:0.76.2
     entrypoint: [""]
   script:
-    - trivy fs --scanners vuln --severity HIGH,CRITICAL --exit-code 0 --format json --output trivy-fs-report.json app/
+    - trivy fs --scanners vuln --severity HIGH,CRITICAL --exit-code 0 --format json --output trivy-fs-report.json target-app/
   allow_failure: true
   artifacts:
     when: always
@@ -118,21 +121,27 @@ trivy-config:
   extends: .runner
   stage: vuln
   image:
-    name: aquasec/trivy:latest
+    name: aquasec/trivy:0.76.2
     entrypoint: [""]
   script:
-    - trivy config --severity HIGH,CRITICAL --exit-code 0 --format json --output trivy-config-report.json app/ security/ infra/ docker-compose.yml .gitlab-ci.yml
-  allow_failure: true
+    # trivy accepts one config target per invocation, so scan each explicitly.
+    - trivy config --severity HIGH,CRITICAL --exit-code 1 --format json --output trivy-config-app.json target-app
+    - trivy config --severity HIGH,CRITICAL --exit-code 1 --format json --output trivy-config-infra.json infra
+    - trivy config --severity HIGH,CRITICAL --exit-code 1 --format json --output trivy-config-compose.json docker-compose.yml
+    - trivy config --severity HIGH,CRITICAL --exit-code 1 --format json --output trivy-config-ci.json .gitlab-ci.yml
   artifacts:
     when: always
     paths:
-      - trivy-config-report.json
+      - trivy-config-app.json
+      - trivy-config-infra.json
+      - trivy-config-compose.json
+      - trivy-config-ci.json
 
 trivy-image:
   extends: .runner
   stage: image-scan
   image:
-    name: aquasec/trivy:latest
+    name: aquasec/trivy:0.76.2
     entrypoint: [""]
   needs: ["build-image"]
   script:
@@ -147,7 +156,7 @@ grype-image:
   extends: .runner
   stage: image-scan
   image:
-    name: anchore/grype:latest
+    name: anchore/grype:v0.122.1
     entrypoint: [""]
   needs: ["build-image"]
   script:
@@ -165,9 +174,11 @@ dockle-image:
     name: goodwithtech/dockle:v0.4.15
     entrypoint: [""]
   needs: ["build-image"]
-  allow_failure: true
+  # DKL-DI-0004 is emitted by the upstream python:3.11-alpine base-image build
+  # layer. The base image is intentionally kept vulnerable for the CVE demo, so
+  # the inherited apk rule is ignored; our own stages use --no-cache.
   script:
-    - dockle --input image.tar --exit-code 1 --exit-level warn --format json --output dockle-report.json
+    - dockle --input image.tar --exit-code 1 --exit-level warn --ignore DKL-DI-0004 --format json --output dockle-report.json
   artifacts:
     when: always
     paths:
@@ -176,14 +187,33 @@ dockle-image:
 push-image:
   extends: .runner
   stage: image-scan
-  image: docker:27-cli
+  image: docker:27.5.1-cli
   needs: ["build-image"]
   script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - docker load -i image.tar
     - docker push "$IMAGE_TAG"
-    - docker push "$IMAGE_LATEST"
 
+# Sign the immutable build artifact (image.tar) with the project cosign key.
+sign-artifact:
+  extends: .runner
+  stage: sign
+  image:
+    name: ghcr.io/sigstore/cosign/cosign:v3.1.3
+    entrypoint: [""]
+  needs: ["build-image"]
+  rules:
+    - if: '$COSIGN_PRIVATE_KEY'
+  script:
+    - cosign sign-blob --yes --key env://COSIGN_PRIVATE_KEY --bundle image.tar.sigstore.json image.tar
+    - cosign verify-blob --key cosign.pub --bundle image.tar.sigstore.json image.tar > cosign-verify-blob.txt
+  artifacts:
+    when: always
+    paths:
+      - image.tar.sigstore.json
+      - cosign-verify-blob.txt
+
+# Sign the pushed image and prove the signature verifies with the public key.
 cosign-sign:
   extends: .runner
   stage: sign
@@ -192,10 +222,10 @@ cosign-sign:
     entrypoint: [""]
   needs: ["push-image"]
   rules:
-    - if: '$COSIGN_PRIVATE_KEY && $CI_COMMIT_BRANCH == "main"'
+    - if: '$COSIGN_PRIVATE_KEY'
   script:
     - cosign sign --yes --key env://COSIGN_PRIVATE_KEY "$IMAGE_TAG"
-    - cosign verify --key env://COSIGN_PUBLIC_KEY "$IMAGE_TAG" > cosign-verify.txt
+    - cosign verify --key cosign.pub "$IMAGE_TAG" > cosign-verify.txt
   artifacts:
     when: always
     paths:

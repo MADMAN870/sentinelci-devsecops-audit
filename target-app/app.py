@@ -12,6 +12,7 @@ vuln = int(os.getenv('vulnerable', 1))
 alive = int(os.getenv('tokentimetolive', 60))
 
 
-# start the app with port 5000 and debug on!
+# Debug mode is opt-in: never expose Flask's interactive debugger by default.
 if __name__ == '__main__':
-    vuln_app.run(host='0.0.0.0', port=5000, debug=True)
+    debug = os.getenv('FLASK_DEBUG', '0').lower() in ('1', 'true', 'yes')
+    vuln_app.run(host='0.0.0.0', port=5000, debug=debug)

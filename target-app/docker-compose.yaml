@@ -2,17 +2,29 @@ services:
  vampi-secure:
   build: ./
   container_name: vampi-secure
+  # Bind to loopback only: this intentionally weak API must not be reachable
+  # from other hosts on the network.
   ports:
-   - 5001:5000
+   - 127.0.0.1:5001:5000
   environment:
    - vulnerable=0
    - tokentimetolive=3600
+   - SECRET_KEY=${SECRET_KEY:?set SECRET_KEY in the environment}
+  security_opt:
+   - no-new-privileges:true
+  cap_drop:
+   - ALL
 
  vampi-vulnerable:
   build: ./
   container_name: vampi-vulnerable
   ports:
-   - 5002:5000
+   - 127.0.0.1:5002:5000
   environment:
    - vulnerable=1
    - tokentimetolive=3600
+   - SECRET_KEY=${SECRET_KEY:?set SECRET_KEY in the environment}
+  security_opt:
+   - no-new-privileges:true
+  cap_drop:
+   - ALL

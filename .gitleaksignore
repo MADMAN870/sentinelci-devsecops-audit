@@ -1,0 +1,12 @@
+# Historical lab fixtures removed from the current tree.
+#
+# These fingerprints are dummy credentials from the intentionally vulnerable
+# training commits. They are ignored so the current audit does not keep
+# reporting already-removed fixtures. Rotate any real value and rewrite the
+# Git history before publishing this repository to a shared remote.
+5d0a1d6e00cdd265f237bd1c234aa678cbb33cc8:app/app.py:generic-api-key:10
+5d0a1d6e00cdd265f237bd1c234aa678cbb33cc8:app/app.py:gitlab-pat:9
+5d0a1d6e00cdd265f237bd1c234aa678cbb33cc8:app/app.py:github-pat:8
+5d0a1d6e00cdd265f237bd1c234aa678cbb33cc8:.gitlab-ci.yml:gitlab-pat:19
+e0b8b6946db369ad931700767183d72c77bacab5:pentest-runner/specs/openapi3.yml:jwt:193
+3dba66617f016c4363b6773e42a5a8d3ba129046:target-app/openapi_specs/openapi3.yml:jwt:193

@@ -2,6 +2,8 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: pfe-vulnerable-app
+  labels:
+    app: pfe-vulnerable-app
 spec:
   replicas: 1
   selector:
@@ -12,18 +14,45 @@ spec:
       labels:
         app: pfe-vulnerable-app
     spec:
-      hostNetwork: true
+      automountServiceAccountToken: false
+      hostNetwork: false
+      hostPID: false
+      hostIPC: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: target-app
-          image: pfe-vulnerable-app:latest
+          image: pfe-vulnerable-app:1.0
+          imagePullPolicy: IfNotPresent
           securityContext:
-            privileged: true
-            runAsUser: 0
-            allowPrivilegeEscalation: true
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 10001
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
           volumeMounts:
-            - name: docker-sock
-              mountPath: /var/run/docker.sock
+            - name: tmp
+              mountPath: /tmp
+            # The root filesystem is read-only; give SQLite a writable data dir.
+            - name: data
+              mountPath: /vampi/database
       volumes:
-        - name: docker-sock
-          hostPath:
-            path: /var/run/docker.sock
+        - name: tmp
+          emptyDir: {}
+        - name: data
+          emptyDir: {}

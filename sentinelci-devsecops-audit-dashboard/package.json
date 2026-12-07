@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "scan:gitlab": "node scripts/gitlab-scan-bridge.js",
+    "scan:gitlab:once": "node scripts/gitlab-scan-once.js"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",

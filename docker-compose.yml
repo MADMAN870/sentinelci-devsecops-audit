@@ -1,6 +1,8 @@
 services:
   gitlab:
-    image: gitlab/gitlab-ce:latest
+    # GitLab CE 19.5.9 (patched), pinned by digest instead of the mutable
+    # :latest tag. 19.5.9 is the fixed release for the 19.5 line (see G-1).
+    image: gitlab/gitlab-ce@sha256:ef1ffefc19b6b62c47bf0eb25a1c7337b5a79ee9b265a7ad202af0bb724ab445
     container_name: pfe-gitlab
     hostname: gitlab.local
     restart: unless-stopped
@@ -8,25 +10,32 @@ services:
 
     environment:
       GITLAB_OMNIBUS_CONFIG: |
-        external_url 'http://localhost:8080'
-        nginx['listen_port'] = 80
-        nginx['listen_https'] = false
+        external_url 'https://localhost:8443'
+        nginx['listen_port'] = 443
+        nginx['listen_https'] = true
+        nginx['redirect_http_to_https'] = false
+        nginx['ssl_certificate'] = "/etc/gitlab/ssl/gitlab.local.crt"
+        nginx['ssl_certificate_key'] = "/etc/gitlab/ssl/gitlab.local.key"
         prometheus_monitoring['enable'] = false
         gitlab_rails['usage_ping_enabled'] = false
-        registry_external_url 'http://localhost:5050'
+        registry_external_url 'https://localhost:5050'
         registry['enable'] = true
         registry_nginx['enable'] = true
         registry_nginx['listen_port'] = 5050
-        registry_nginx['listen_https'] = false
+        registry_nginx['listen_https'] = true
+        registry_nginx['ssl_certificate'] = "/etc/gitlab/ssl/gitlab.local.crt"
+        registry_nginx['ssl_certificate_key'] = "/etc/gitlab/ssl/gitlab.local.key"
+        nginx['custom_gitlab_server_config'] = "proxy_cookie_flags preferred_language httponly;\nproxy_hide_header x-runtime;\nproxy_hide_header x-gitlab-meta;\nproxy_hide_header x-request-id;\nproxy_hide_header x-gitlab-custom-error;\nlocation = /robots.txt { alias /etc/gitlab/robots.txt; }\nlocation = /search.vts { return 404; }\nlocation ^~ /public/ { return 404; }\nlocation ^~ /help/ { return 403; }"
 
     ports:
-      - "127.0.0.1:8080:80"
+      - "127.0.0.1:8443:443"
       - "127.0.0.1:5050:5050"
 
     volumes:
       - ./gitlab/config:/etc/gitlab
       - ./gitlab/logs:/var/log/gitlab
       - ./gitlab/data:/var/opt/gitlab
+      - ./infra/robots.txt:/etc/gitlab/robots.txt:ro
 
     deploy:
       resources:
@@ -34,53 +43,81 @@ services:
           memory: 6G
 
   gitlab-runner:
-    image: gitlab/gitlab-runner:latest
+    # GitLab Runner 19.5.2, pinned by digest instead of the mutable :latest tag.
+    image: gitlab/gitlab-runner@sha256:6d4cdfe23443fa5463bffa65cba9074a4517f68784756b69bcc362ca86f3d4c6
     container_name: pfe-gitlab-runner
     restart: unless-stopped
     depends_on:
       - gitlab
+      - docker
+    environment:
+      DOCKER_HOST: tcp://docker:2376
+      DOCKER_TLS_VERIFY: "1"
+      DOCKER_CERT_PATH: /certs/client
+      SSL_CERT_FILE: /etc/gitlab-runner/certs/gitlab.local.crt
+      GIT_SSL_CAINFO: /etc/gitlab-runner/certs/gitlab.local.crt
     volumes:
       - ./runner/config:/etc/gitlab-runner
-      - /var/run/docker.sock:/var/run/docker.sock
+      - ./gitlab/config/ssl:/etc/gitlab-runner/certs:ro
+      - docker-certs:/certs:ro
+
+  # Isolated Docker daemon for CI jobs. The runner no longer mounts the host
+  # /var/run/docker.sock, so a compromised job cannot control the host daemon.
+  docker:
+    image: docker:27.5.1-dind
+    container_name: pfe-gitlab-dind
+    restart: unless-stopped
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: /certs
+    volumes:
+      - docker-certs:/certs
+    healthcheck:
+      test: ["CMD-SHELL", "docker version >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
   gitlab-runner-helper:
     image: registry.gitlab.com/gitlab-org/gitlab-runner/gitlab-runner-helper:x86_64-v19.5.2
 
   gitleaks:
-    image: zricethezav/gitleaks:latest
+    image: zricethezav/gitleaks:v8.30.1
 
   semgrep:
-    image: semgrep/semgrep:latest
+    image: semgrep/semgrep:1.188.0
 
   hadolint:
-    image: local/hadolint-shell:2.15.1
-    build:
-      context: ./security/hadolint
+    image: hadolint/hadolint:v2.15.1-debian
 
   hadolint-upstream:
-    image: hadolint/hadolint:latest
+    image: hadolint/hadolint:v2.15.1-debian
 
   syft:
-    image: local/syft-shell:1.56.0
-    build:
-      context: ./security/syft
+    image: anchore/syft:v1.38.0
 
   syft-upstream:
-    image: anchore/syft:latest
+    image: anchore/syft:v1.38.0
 
   trivy:
-    image: aquasec/trivy:latest
+    image: aquasec/trivy:0.76.2
 
   grype:
-    image: anchore/grype:latest
+    image: anchore/grype:v0.122.1
 
   dockle:
     image: goodwithtech/dockle:v0.4.15
 
   alpine:
-    image: alpine:latest
+    image: alpine:3.21
 
   pfe-vulnerable-app:
     image: pfe-vulnerable-app:1.0
     build:
       context: ./target-app
+    environment:
+      # Stable signing key when provided; otherwise the app generates one.
+      - SECRET_KEY=${SECRET_KEY:-}
+
+volumes:
+  docker-certs:

@@ -95,23 +95,32 @@ git clone https://github.com/MADMAN870/sentinelci-devsecops-audit.git
 cd sentinelci-devsecops-audit
 ```
 
-### 2. Allow the local HTTP registry
+### 2. Trust the local GitLab certificate
+
+GitLab and its registry are served over HTTPS with a self-signed certificate
+created by `scripts/generate-gitlab-tls.sh` under `gitlab/config/ssl`. Trust it
+for command-line clients:
 
 ```bash
-sudo mkdir -p /etc/docker
-sudo tee /etc/docker/daemon.json > /dev/null <<'EOF'
-{ "insecure-registries": ["localhost:5050"] }
-EOF
-sudo systemctl restart docker
+sudo mkdir -p /etc/docker/certs.d/localhost:5050
+sudo cp gitlab/config/ssl/gitlab.local.crt /etc/docker/certs.d/localhost:5050/ca.crt
+sudo mkdir -p /usr/local/share/ca-certificates
+sudo cp gitlab/config/ssl/gitlab.local.crt /usr/local/share/ca-certificates/gitlab.local.crt
+sudo update-ca-certificates
 ```
 
-### 3. Start GitLab and the runner
+To use the certificate without installing it system-wide, pass
+`--cacert gitlab/config/ssl/gitlab.local.crt` to curl or set
+`GIT_SSL_CAINFO` for git.
+
+### 3. Start GitLab, the isolated runner and its DinD daemon
 
 Run from the repository root:
 
 ```bash
-docker compose up -d gitlab gitlab-runner
-docker compose logs -f gitlab | grep -i "GitLab is up"     # about 5-10 minutes
+./scripts/generate-gitlab-tls.sh                       # once: creates the self-signed cert
+docker compose up -d gitlab docker gitlab-runner
+docker compose logs -f gitlab | grep -i "GitLab is up" # about 5-10 minutes
 ```
 
 ### 4. Sign in to GitLab
@@ -120,12 +129,12 @@ docker compose logs -f gitlab | grep -i "GitLab is up"     # about 5-10 minutes
 docker compose exec gitlab cat /etc/gitlab/initial_root_password
 ```
 
-Open <http://localhost:8080> and sign in as `root`.
+Open <https://localhost:8443> and sign in as `root`.
 
 ### 5. Create a project and push the repository
 
 ```bash
-git remote add localgitlab http://localhost:8080/<namespace>/<project>.git
+git remote add localgitlab https://localhost:8443/<namespace>/<project>.git
 git push localgitlab main
 ```
 
@@ -136,16 +145,23 @@ Get a token in **Settings → CI/CD → Runners → New project runner**, then:
 ```bash
 docker compose exec gitlab-runner gitlab-runner register \
   --non-interactive \
-  --url "http://gitlab" \
+  --url "https://gitlab" \
   --token "<RUNNER_TOKEN>" \
   --executor "docker" \
   --docker-image "alpine:latest" \
-  --docker-volumes "/var/run/docker.sock:/var/run/docker.sock" \
+  --docker-volumes "/certs/client:/certs/client:ro" \
+  --docker-host "tcp://docker:2376" \
+  --docker-tlsverify \
+  --docker-cert-path "/certs/client" \
   --docker-network-mode "host" \
   --tag-list "<RUNNER_TAGS>"
 ```
 
-`<RUNNER_TAGS>` must match the tags requested by the jobs in `.gitlab-ci.yml`. The runner uses `--docker-network-mode host` so that job containers can reach `localhost:8080` (GitLab) and `localhost:5050` (registry).
+`<RUNNER_TAGS>` must match the tags requested by the jobs in `.gitlab-ci.yml`.
+CI jobs talk to the isolated `docker:27-dind` service over mutual TLS on
+`tcp://docker:2376`; the runner never mounts the host `/var/run/docker.sock`.
+`--docker-network-mode host` lets job containers reach `localhost:8443`
+(GitLab) and `localhost:5050` (registry).
 
 ### 7. Log in to the registry
 
@@ -153,18 +169,32 @@ docker compose exec gitlab-runner gitlab-runner register \
 docker login localhost:5050 -u root       # root password from step 4
 ```
 
-### 8. Cosign keys (optional)
+### 8. Application secret (required for stable tokens)
 
-Add these as masked variables in **GitLab project → CI/CD → Variables**: `COSIGN_PRIVATE_KEY`, `COSIGN_PUBLIC_KEY`, `COSIGN_PASSWORD`. The pipeline signs the image only when `COSIGN_PRIVATE_KEY` is set.
+The API no longer ships a hard-coded JWT/session key. Provide one through the
+environment, for example a masked CI/CD variable or a container secret:
 
-### 9. Trigger the pipeline
+```bash
+export SECRET_KEY="$(openssl rand -hex 32)"   # or JWT_SECRET_KEY
+```
+
+If neither variable is set, the application generates an ephemeral key at
+startup and tokens stop working after a restart.
+
+### 9. Cosign keys (optional)
+
+Add these as masked variables in **GitLab project → CI/CD → Variables**: `COSIGN_PRIVATE_KEY`, `COSIGN_PUBLIC_KEY`, `COSIGN_PASSWORD`. The pipeline signs the pushed image and the exported `image.tar` build artifact whenever `COSIGN_PRIVATE_KEY` is set.
+
+For a local signed artifact, run `./scripts/sign-image.sh`. It builds the target image, exports `reports/verified/pfe-vulnerable-app-1.0.tar`, signs it with `infra/cosign/cosign.key`, and verifies the bundle with the committed `infra/cosign/cosign.pub`. The private key is gitignored and must never be committed.
+
+### 10. Trigger the pipeline
 
 ```bash
 git commit --allow-empty -m "trigger pipeline"
 git push localgitlab main
 ```
 
-Follow it in **GitLab → Build → Pipelines**.
+Follow it in **GitLab → Build → Pipelines**. Each build is pushed with an immutable `$CI_COMMIT_SHA` tag; the pipeline never overwrites a mutable `:latest` tag.
 
 ### Running the target locally
 
@@ -196,11 +226,15 @@ trivy image --format json -o reports/baseline/trivy-image.json <image>
 syft docker-archive:image.tar -o cyclonedx-json=reports/baseline/sbom.cdx.json
 grype sbom:reports/baseline/sbom.cdx.json -o json > reports/baseline/grype.json
 
-# Signature verification
-cosign verify --key cosign.pub <image> > reports/baseline/cosign-verify.json
+# Signature verification (signed build artifact produced by scripts/sign-image.sh)
+cosign verify-blob \
+  --key infra/cosign/cosign.pub \
+  --bundle reports/verified/pfe-vulnerable-app-1.0.tar.sigstore.json \
+  reports/verified/pfe-vulnerable-app-1.0.tar \
+  > reports/baseline/cosign-verify.json
 ```
 
-`cosign verify` prints no JSON when it fails. To have the failure reported, write `{"verified": false, "error": "<message>"}` to the output file instead.
+`cosign verify-blob` prints no JSON when it fails. To have the failure reported, write `{"verified": false, "error": "<message>"}` to the output file instead.
 
 ### OWASP ZAP API scan
 
@@ -310,6 +344,7 @@ python3 normalizer.py --reports-dir test_data -o output/test_all.json           
 - The lab is **deliberately vulnerable**. Run it on an isolated network and never expose GitLab, the registry or VAmPI to the internet.
 - Only scan systems you own or are explicitly authorised to test.
 - All secrets planted in the lab are synthetic placeholders.
+- **Never commit credentials.** Application keys come from `SECRET_KEY`/`JWT_SECRET_KEY`, registry and cosign credentials come from masked CI/CD variables, and `gitlab/config/` and `runner/config/` stay untracked. Rotate any value that has ever been committed, then purge it from Git history (`git filter-repo`) before publishing a fork.
 - Scan output and evidence can contain sensitive details. Treat `reports/` as confidential; the report template is classified `CONFIDENTIAL` by default.
 
 ## Credits

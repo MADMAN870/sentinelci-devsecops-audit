@@ -8,6 +8,9 @@ import {
 } from "recharts"
 
 const TOOL_ICONS = {
+  "gitlab-audit": (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h10M4 18h13"/><path strokeLinecap="round" d="m17 15 3 3-3 3"/></svg>
+  ),
   gitleaks: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M15.5 8.5a3.5 3.5 0 1 0-6.66 1.47L3 15.82V18a1 1 0 0 0 1 1h2.18l1.5-1.5v-2h2v-2h2l1.16-1.16A3.5 3.5 0 0 0 15.5 8.5z"/><circle cx="15" cy="9" r="1" fill="currentColor" stroke="none"/></svg>
   ),
@@ -35,13 +38,99 @@ const TOOL_ICONS = {
   "pre-commit": (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path strokeLinecap="round" d="M6 7.5v9M8.5 5h4a3 3 0 0 1 3 3v1.6M15.5 11.4V15a3 3 0 0 1-3 3h-4"/></svg>
   ),
+  nmap: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path strokeLinecap="round" d="M12 3v3m0 12v3M3 12h3m12 0h3"/></svg>
+  ),
+  nuclei: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><circle cx="12" cy="12" r="2.5"/><path strokeLinecap="round" d="M12 9.5a5 5 0 1 0 5 5M12 4a8 8 0 1 1 8 8"/></svg>
+  ),
+  docker: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><rect x="3" y="10" width="4" height="4"/><rect x="8" y="10" width="4" height="4"/><rect x="13" y="10" width="4" height="4"/><path strokeLinecap="round" d="M2 15h20c0 3-2 5-5 5H7c-3 0-5-2-5-5z"/></svg>
+  ),
+  zap: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+  ),
+  checkov: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M4 12h16M4 17h10"/><path strokeLinecap="round" d="m15 17 2 2 4-4"/></svg>
+  ),
+  "testssl-sh": (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3l8 3.5v5.1c0 4.6-3.2 8-8 9.9-4.8-1.9-8-5.3-8-9.9V6.5L12 3z"/><path strokeLinecap="round" d="M9 12l2 2 4-4"/></svg>
+  ),
+  sslyze: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><rect x="5" y="10" width="14" height="10" rx="2"/><path strokeLinecap="round" d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+  ),
+  trufflehog: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M4 5h16v14H4z"/><path strokeLinecap="round" d="M8 9h8M8 13h8M8 17h5"/></svg>
+  ),
+  "detect-secrets": (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><circle cx="11" cy="11" r="7"/><path strokeLinecap="round" d="m20 20-3.5-3.5M11 8v3l2 2"/></svg>
+  ),
+  crane: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><path strokeLinecap="round" d="M3 21h18M5 21V8h14v13M9 8V4h8M17 4v4M7 12h10"/></svg>
+  ),
+  regctl: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><ellipse cx="12" cy="6" rx="8" ry="3"/><path strokeLinecap="round" d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
+  ),
+  whatweb: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><circle cx="12" cy="12" r="9"/><path strokeLinecap="round" d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+  ),
+  lynis: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M9 11l3 3L22 4"/><path strokeLinecap="round" d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+  ),
+  nikto: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3l8 3.5v5.1c0 4.6-3.2 8-8 9.9-4.8-1.9-8-5.3-8-9.9V6.5L12 3z"/><path strokeLinecap="round" d="M12 8v5m0 3v.01"/></svg>
+  ),
+  terraform: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path strokeLinecap="round" d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>
+  ),
+  podman: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M5 16c0-2 3-3 7-3s7 1 7 3v2H5v-2z"/><path strokeLinecap="round" d="M8 13V7a4 4 0 0 1 8 0v6M7 18v2m5-2v2m5-2v2"/></svg>
+  ),
+  "gitlab-rake": (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><path strokeLinecap="round" d="M4 6h16M4 12h10M4 18h13"/><path strokeLinecap="round" strokeLinejoin="round" d="m17 15 3 3-3 3"/></svg>
+  ),
 }
 
-const NAV_ITEMS = [
-  { label: "Dashboard", href: "/dashboard", icon: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-  )},
-  ...TOOLS.map((t) => ({
+// Every scanner needed to reproduce the GitLab, Docker and CI/CD findings.
+// Grouped by purpose: audit, image/deps, hardening, signing/tags, secrets/SAST,
+// web/GitLab, cloud/runtime.
+const SIDEBAR_SLUGS = [
+  "gitlab-audit",
+  // image, dependencies and SBOM
+  "trivy",
+  "grype",
+  "syft",
+  // image hardening and IaC
+  "dockle",
+  "hadolint",
+  "checkov",
+  // signing and tag immutability
+  "cosign",
+  "crane",
+  "regctl",
+  "docker",
+  // secrets and code analysis
+  "gitleaks",
+  "trufflehog",
+  "detect-secrets",
+  "semgrep",
+  // web, GitLab and TLS
+  "nuclei",
+  "nikto",
+  "whatweb",
+  "nmap",
+  "testssl-sh",
+  "sslyze",
+  "gitlab-rake",
+  // infra and host
+  "terraform",
+  "podman",
+  "lynis",
+]
+
+const NAV_ITEMS = SIDEBAR_SLUGS.map((slug) => TOOLS.find((t) => t.slug === slug))
+  .filter(Boolean)
+  .map((t) => ({
     label: t.name,
     href: `/tools/${t.slug}`,
     binary: t.binary,
@@ -49,23 +138,7 @@ const NAV_ITEMS = [
     icon: TOOL_ICONS[t.slug] || (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><circle cx="12" cy="12" r="9"/></svg>
     ),
-  })),
-  { label: "Reports", href: "/reports", icon: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M8 3h8l4 4v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path strokeLinecap="round" strokeLinejoin="round" d="M14 3v5h5"/></svg>
-  )},
-]
-
-const SUPPORT_ITEMS = [
-  { label: "Settings", icon: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><circle cx="12" cy="12" r="3"/><path strokeLinecap="round" d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9l2.1 2.1m10 10 2.1 2.1M19.1 4.9 17 7m-10 10-2.1 2.1"/></svg>
-  )},
-  { label: "Security", icon: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3l8 3.5v5.1c0 4.6-3.2 8-8 9.9-4.8-1.9-8-5.3-8-9.9V6.5L12 3z"/></svg>
-  )},
-  { label: "Help Center", icon: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="w-4 h-4"><circle cx="12" cy="12" r="9"/><path strokeLinecap="round" strokeLinejoin="round" d="M9.5 9a2.5 2.5 0 1 1 3.5 2.4c-.7.3-1 1-1 1.6v.5m0 3v.01"/></svg>
-  )},
-]
+  }))
 
 const ACTION_COLORS = {
   start: "#10b981",
@@ -187,7 +260,7 @@ export default function Dashboard() {
           </div>
 
           {/* Nav */}
-          <nav className="mt-4 space-y-1">
+          <nav className="mt-4 space-y-1 overflow-y-auto max-h-[calc(100vh-190px)] pr-1">
             {NAV_ITEMS.map((item) => {
               const active = router.pathname === item.href
               return (
@@ -207,24 +280,6 @@ export default function Dashboard() {
               )
             })}
           </nav>
-
-          {/* Support at bottom */}
-          <div className="mt-auto pt-6">
-            <p className="px-3 text-[9.5px] font-medium tracking-widest text-gray-600 uppercase">Support</p>
-            <div className="mt-2 space-y-1">
-              {SUPPORT_ITEMS.map((item) => (
-                <a
-                  key={item.label}
-                  href="#"
-                  onClick={(e) => e.preventDefault()}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[12.5px] text-gray-500 hover:bg-white/[0.03] hover:text-gray-300 transition-colors"
-                >
-                  <span className="text-gray-600">{item.icon}</span>
-                  {item.label}
-                </a>
-              ))}
-            </div>
-          </div>
         </aside>
 
         {/* ───────────── Main ───────────── */}

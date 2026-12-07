@@ -1,0 +1,4 @@
+# Minimal robots policy: do not advertise private paths.
+# Access control is enforced by GitLab authentication and the network layer.
+User-agent: *
+Disallow:

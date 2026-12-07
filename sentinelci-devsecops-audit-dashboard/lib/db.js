@@ -56,6 +56,23 @@ db.exec(`
   )
 `);
 
+// Every completed GitLab scan is persisted here. The full runner result is
+// stored as JSON so the dashboard can show the latest findings and serve the
+// raw report without depending on host files written by the scan bridge.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS scans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tool TEXT NOT NULL,
+    target TEXT,
+    summary TEXT,
+    findings TEXT,
+    result TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )
+`);
+
+db.exec(`CREATE INDEX IF NOT EXISTS idx_scans_tool_id ON scans (tool, id DESC)`);
+
 // stronger hash values (harder to bruteforce)
 export function hashPassword(password, salt) {
   const s = salt || crypto.randomBytes(16).toString("hex");

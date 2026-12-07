@@ -29,7 +29,12 @@ COPY --from=builder /app/tailwind.config.js ./tailwind.config.js
 COPY --from=builder /app/next-config.js ./next.config.js
 COPY --from=builder /app/next.config.js ./next.config.js
 COPY --from=builder /app/package.json ./package.json
-RUN mkdir -p /app/data && chown -R node:node /app
-USER node
+RUN mkdir -p /app/data && chown -R 1000:1000 /app
+# Numeric uid/gid so the runtime user resolves the same on any host.
+USER 1000:1000
 EXPOSE 3000
+# Respect the configured listen port so the probe matches how the container is
+# started (the run script passes -p and sets PORT).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD ["node", "-e", "const p=process.env.PORT||3000; fetch('http://127.0.0.1:'+p+'/api/auth/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 CMD ["npm", "start"]
